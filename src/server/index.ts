@@ -1,71 +1,9 @@
-import express, { type Express } from 'express';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
-import { createServer as createViteServer } from 'vite';
-import { appMetadata, type HealthCheckResponse } from '../shared/types.js';
+import { createApp } from './app.js';
 import { initializeDatabase } from './db/migrate.js';
 
 const DEFAULT_PORT = 3000;
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-export async function createApp(): Promise<Express> {
-  const app = express();
-  const isProduction = process.env.NODE_ENV === 'production';
-
-  app.use(express.json());
-
-  app.get('/api/health', (_request, response) => {
-    const payload: HealthCheckResponse = {
-      status: 'healthy',
-      service: appMetadata.name,
-      timestamp: new Date().toISOString()
-    };
-
-    response.status(200).json(payload);
-  });
-
-  if (isProduction) {
-    const clientDist = path.resolve(__dirname, '../../client');
-    app.use('/assets', express.static(path.join(clientDist, 'assets')));
-    app.get('*', (_request, response) => {
-      response.type('html').send(renderHtml());
-    });
-  } else {
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'custom'
-    });
-
-    app.use(vite.middlewares);
-    app.get('*', async (request, response, next) => {
-      try {
-        const html = await vite.transformIndexHtml(request.originalUrl, renderHtml('/src/client/main.tsx'));
-        response.status(200).type('html').send(html);
-      } catch (error) {
-        vite.ssrFixStacktrace(error as Error);
-        next(error);
-      }
-    });
-  }
-
-  return app;
-}
-
-function renderHtml(entry = '/assets/main.js'): string {
-  return `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Linkbox</title>
-    ${entry.startsWith('/assets/') ? '<link rel="stylesheet" href="/assets/styles.css" />' : ''}
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="${entry}"></script>
-  </body>
-</html>`;
-}
+export { createApp };
 
 export async function startServer(port = Number(process.env.PORT) || DEFAULT_PORT): Promise<void> {
   initializeDatabase();
