@@ -1,12 +1,10 @@
 import express, { type Express } from 'express';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
+import { createServer as createViteServer } from 'vite';
 import { sendInternalError, sendNotFound, sendValidationError } from './http/responses.js';
 import { requireBearerToken } from './middleware/auth.js';
 import { createBookmarksRouter } from './routes/bookmarks.js';
 import { createHealthRouter } from './routes/health.js';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+import { createProductionStaticMiddleware } from './static.js';
 
 export async function createApp(): Promise<Express> {
   const app = express();
@@ -26,29 +24,10 @@ export async function createApp(): Promise<Express> {
       sendNotFound(response, 'Route not found.');
     });
   } else if (isProduction) {
-    const clientDist = path.resolve(__dirname, '../../client');
-    app.use('/assets', express.static(path.join(clientDist, 'assets')));
-    app.get('*', (_request, response) => {
-      response.type('html').send(renderHtml());
-    });
+    app.use(...createProductionStaticMiddleware());
   } else {
-    const vite = await import('vite').then(({ createServer }) =>
-      createServer({
-        server: { middlewareMode: true },
-        appType: 'custom'
-      })
-    );
-
+    const vite = await createViteServer({ server: { middlewareMode: true }, appType: 'spa' });
     app.use(vite.middlewares);
-    app.get('*', async (request, response, next) => {
-      try {
-        const html = await vite.transformIndexHtml(request.originalUrl, renderHtml('/src/client/main.tsx'));
-        response.status(200).type('html').send(html);
-      } catch (error) {
-        vite.ssrFixStacktrace(error as Error);
-        next(error);
-      }
-    });
   }
 
   app.use((error: unknown, _request: express.Request, response: express.Response, _next: express.NextFunction) => {
@@ -62,20 +41,4 @@ export async function createApp(): Promise<Express> {
   });
 
   return app;
-}
-
-function renderHtml(entry = '/assets/main.js'): string {
-  return `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Linkbox</title>
-    ${entry.startsWith('/assets/') ? '<link rel="stylesheet" href="/assets/styles.css" />' : ''}
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="${entry}"></script>
-  </body>
-</html>`;
 }
