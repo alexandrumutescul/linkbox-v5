@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
 import { appMetadata } from '../shared/types.js';
+import { initializeDatabase } from './db/migrate.js';
 const DEFAULT_PORT = 3000;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export async function createApp() {
@@ -59,6 +60,7 @@ function renderHtml(entry = '/assets/main.js') {
 </html>`;
 }
 export async function startServer(port = Number(process.env.PORT) || DEFAULT_PORT) {
+    initializeDatabase();
     const app = await createApp();
     app.listen(port, () => {
         console.log(`Linkbox is running at http://localhost:${port}`);

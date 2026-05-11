@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
 import { appMetadata, type HealthCheckResponse } from '../shared/types.js';
+import { initializeDatabase } from './db/migrate.js';
 
 const DEFAULT_PORT = 3000;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -67,6 +68,7 @@ function renderHtml(entry = '/assets/main.js'): string {
 }
 
 export async function startServer(port = Number(process.env.PORT) || DEFAULT_PORT): Promise<void> {
+  initializeDatabase();
   const app = await createApp();
 
   app.listen(port, () => {
